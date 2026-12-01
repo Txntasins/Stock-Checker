@@ -2,7 +2,7 @@ import './globals.css';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'MinimalStock — ระบบเช็คสต็อกร้านอาหารและเครื่องดื่ม',
+  title: 'Stock Checker ระบบเช็คสต็อกร้านอาหารและเครื่องดื่ม',
   description: 'ระบบเช็คสต็อกสินค้าและ อื่น ๆ ภายในร้าน'
 };
 
