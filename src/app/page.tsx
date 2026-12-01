@@ -140,6 +140,13 @@ export default function App() {
             email: sess.user.email,
             name: sess.user.name || sess.user.email
           }));
+        } else {
+          setAdmin((prev) => ({
+            ...prev,
+            isLoggedIn: false,
+            email: '',
+            name: ''
+          }));
         }
       }
     } catch (e) {
@@ -239,13 +246,20 @@ export default function App() {
 
   const handleGoogleSignOut = async () => {
     try {
-      const res = await fetch(apiEndpoint('auth/providers'));
-      if (res.ok) {
-        window.location.href = '/api/auth/signout?callbackUrl=' + encodeURIComponent(window.location.href);
-        return;
+      localStorage.removeItem('nextjs_minimal_stock_prod_v1');
+    } catch (e) {}
+    setAdmin((prev) => ({ ...prev, isLoggedIn: false, email: '', name: '' }));
+    try {
+      const csrfRes = await fetch('/api/auth/csrf');
+      if (csrfRes.ok) {
+        const { csrfToken } = await csrfRes.json();
+        await fetch('/api/auth/signout', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({ csrfToken, json: 'true' })
+        });
       }
     } catch (e) {}
-    setAdmin((prev) => ({ ...prev, isLoggedIn: false }));
     triggerToast('ออกจากระบบเรียบร้อยแล้ว', 'info');
   };
 
