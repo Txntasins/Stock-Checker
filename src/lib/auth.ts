@@ -30,7 +30,7 @@ export const authOptions: NextAuthOptions = {
           {
             $set: {
               email: user.email.toLowerCase(),
-              name: user.name || 'เจ้าของร้าน',
+              name: user.name || 'ผู้ดูแลสต็อก',
               lastLoginAt: new Date()
             }
           },

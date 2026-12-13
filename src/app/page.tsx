@@ -238,7 +238,7 @@ export default function App() {
       ...prev,
       isLoggedIn: true,
       email: prev.email || 'owner@gmail.com',
-      name: prev.name || 'เจ้าของร้าน (Admin)',
+      name: prev.name || 'ผู้ดูแลสต็อก (Admin)',
       unreadAlerts: 0
     }));
     triggerToast('เข้าสู่ระบบด้วย Google Email สำเร็จ', 'success');
@@ -316,7 +316,7 @@ export default function App() {
         min: validMin,
         unit: cleanUnit,
         updatedAt: nowLabel,
-        updatedBy: admin.name || 'เจ้าของร้าน'
+        updatedBy: admin.name || 'ผู้ดูแลสต็อก'
       };
       setItems((prev) => [created, ...prev]);
     } finally {
@@ -388,12 +388,12 @@ export default function App() {
         })
       });
       if (res.ok) {
-        triggerToast(`ส่งอีเมลแจ้งเตือนของหมด "${target.name}" ไปยังเจ้าของร้านแล้ว!`, 'emergency');
+        triggerToast(`ส่งอีเมลแจ้งเตือนของหมด "${target.name}" ไปยังผู้ดูแลสต็อกแล้ว!`, 'emergency');
         return;
       }
     } catch (err) {}
 
-    triggerToast(`แจ้งเตือนของหมด "${target.name}" ไปยังเจ้าของร้านทันทีแล้ว!`, 'emergency');
+    triggerToast(`แจ้งเตือนของหมด "${target.name}" ไปยังผู้ดูแลสต็อกทันทีแล้ว!`, 'emergency');
   };
 
   // Trigger 3-Day Email Report Immediately
@@ -407,12 +407,12 @@ export default function App() {
     try {
       const res = await fetch(apiEndpoint('cron/report'), { method: 'POST' });
       if (res.ok) {
-        triggerToast(`ส่งอีเมลสรุปรายงานสต็อกเข้า ${admin.email || 'อีเมลเจ้าของร้าน'} เรียบร้อยแล้ว`, 'success');
+        triggerToast(`ส่งอีเมลสรุปรายงานสต็อกเข้า ${admin.email || 'อีเมลผู้ดูแลสต็อก'} เรียบร้อยแล้ว`, 'success');
         return;
       }
     } catch (e) {}
 
-    triggerToast(`ส่งรายงานสรุปสต็อกเข้า ${admin.email || 'อีเมลเจ้าของร้าน'} เรียบร้อยแล้ว`, 'success');
+    triggerToast(`ส่งรายงานสรุปสต็อกเข้า ${admin.email || 'อีเมลผู้ดูแลสต็อก'} เรียบร้อยแล้ว`, 'success');
   };
 
   return (
@@ -469,7 +469,7 @@ export default function App() {
               }`}
             >
               <UserCheck className="w-3.5 h-3.5" />
-              <span>เจ้าของร้าน</span>
+              <span>ผู้ดูแลสต็อก</span>
               {admin.unreadAlerts > 0 && (
                 <span className="-top-1 -right-1 px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[10px] font-bold">
                   {admin.unreadAlerts}
@@ -490,7 +490,7 @@ export default function App() {
                 roleView === 'admin' ? 'bg-emerald-700' : 'bg-slate-900'
               }`}
             >
-              {roleView === 'staff' ? 'สำหรับพนักงานหน้าร้าน' : 'สำหรับเจ้าของร้าน'}
+              {roleView === 'staff' ? 'สำหรับพนักงานหน้าร้าน' : 'สำหรับผู้ดูแลสต็อก'}
             </span>
             <h2 className="text-base sm:text-lg font-semibold text-slate-900">
               {roleView === 'staff'
@@ -499,7 +499,7 @@ export default function App() {
             </h2>
             <p className="text-xs sm:text-sm text-slate-500">
               {roleView === 'staff'
-                ? 'กด + หรือ − เพื่อปรับจำนวนของที่มีอยู่ได้ทันที หากของหมดกะทันหันสามารถกดปุ่มฉุกเฉินเพื่อแจ้งเจ้าของร้านได้ทันที'
+                ? 'กด + หรือ − เพื่อปรับจำนวนของที่มีอยู่ได้ทันที หากของหมดกะทันหันสามารถกดปุ่มฉุกเฉินเพื่อแจ้งผู้แลดูสต็อกได้ทันที'
                 : 'เพิ่มเมนูหรือรายการวัตถุดิบใหม่เข้าสต็อก และรับรายงานสรุปสต็อกทาง Google Email ทุก ๆ 3 วัน'}
             </p>
           </div>
@@ -558,9 +558,9 @@ export default function App() {
                   <Mail className="w-6 h-6 text-slate-700" />
                 </div>
                 <div className="space-y-1.5">
-                  <h3 className="text-lg font-semibold text-slate-900">เข้าสู่ระบบเจ้าของร้าน</h3>
+                  <h3 className="text-lg font-semibold text-slate-900">เข้าสู่ระบบผู้ดูแลสต็อก</h3>
                   <p className="text-xs sm:text-sm text-slate-500">
-                    เข้าสู่ระบบด้วยบัญชี Google ของเจ้าของร้านเพื่อเพิ่มรายการสินค้าใหม่ และรับแจ้งเตือนรายงานสต็อกทุก ๆ 3 วัน
+                    เข้าสู่ระบบด้วยบัญชี Google ของผู้ดูแลสต็อกเพื่อเพิ่มรายการสินค้าใหม่ และรับแจ้งเตือนรายงานสต็อกทุก ๆ 3 วัน
                   </p>
                 </div>
                 <button
@@ -776,7 +776,7 @@ export default function App() {
 
           <div className="divide-y divide-slate-100">
             {filteredItems.length === 0 ? (
-              <div className="p-10 text-center space-y-1"><p className="text-sm font-medium text-slate-600">ยังไม่มีรายการสินค้าในสต็อก</p><p className="text-xs text-slate-400">เจ้าของร้านสามารถเข้าสู่ระบบที่แท็บ "เจ้าของร้าน" เพื่อเพิ่มเมนูหรือรายการสินค้าใหม่ได้เลย</p></div>
+              <div className="p-10 text-center space-y-1"><p className="text-sm font-medium text-slate-600">ยังไม่มีรายการสินค้าในสต็อก</p><p className="text-xs text-slate-400">ผู้ดูแลสต็อกสามารถเข้าสู่ระบบที่แท็บ "ผู้ดูแลสต็อก" เพื่อเพิ่มเมนูหรือรายการสินค้าใหม่ได้เลย</p></div>
             ) : (
               filteredItems.map((item) => {
                 const isOut = item.qty <= 0;
@@ -883,7 +883,7 @@ export default function App() {
                 </div>
                 <div>
                   <h3 className="text-base font-semibold text-slate-900">แจ้งเตือนฉุกเฉิน: ของหมดกะทันหัน</h3>
-                  <p className="text-xs text-slate-500">ส่งอีเมลด่วนถึงเจ้าของร้านทันที</p>
+                  <p className="text-xs text-slate-500">ส่งอีเมลด่วนถึงผู้ดูแลสต็อกทันที</p>
                 </div>
               </div>
               <button
@@ -917,7 +917,7 @@ export default function App() {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">หมายเหตุเพิ่มเติมถึงเจ้าของร้าน</label>
+                <label className="block text-xs font-medium text-slate-700 mb-1">หมายเหตุเพิ่มเติมถึงผู้ดูแลสต็อก</label>
                 <textarea
                   rows={2}
                   maxLength={150}
@@ -962,8 +962,8 @@ export default function App() {
           <div className="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-xl border border-slate-200 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
-                <h3 className="text-base font-semibold text-slate-900">ตัวอย่างอีเมลแจ้งเตือนเจ้าของร้าน (ทุก 3 วัน)</h3>
-                <p className="text-xs text-slate-500">ระบบจะส่งสรุปรายการเข้า Google Email ของเจ้าของร้านอัตโนมัติ</p>
+                <h3 className="text-base font-semibold text-slate-900">ตัวอย่างอีเมลแจ้งเตือนผู้ดูแลสต็อก (ทุก 3 วัน)</h3>
+                <p className="text-xs text-slate-500">ระบบจะส่งสรุปรายการเข้า Google Email ของผู้ดูแลสต็อกอัตโนมัติ</p>
               </div>
               <button
                 type="button"
@@ -975,13 +975,13 @@ export default function App() {
             </div>
             <div className="space-y-3 text-xs bg-slate-50 p-4 rounded-xl border border-slate-200">
               <div className="space-y-1 border-b border-slate-200 pb-2">
-                <p><strong>ถึง:</strong> {admin.email || 'อีเมลเจ้าของร้านที่ตั้งค่าในระบบ'}</p>
-                <p><strong>หัวข้อ:</strong> [รายงานสต็อกทุก 3 วัน] สรุปยอดคงเหลือและรายการที่ต้องสั่งซื้อเพิ่ม</p>
+                <p><strong>ถึง:</strong> {admin.email || 'อีเมลผู้ดูแลสต็อกที่ตั้งค่าในระบบ'}</p>
+                <p><strong>หัวข้อ:</strong>สรุปยอดคงเหลือและรายการที่ต้องสั่งซื้อเพิ่ม</p>
               </div>
               <div className="space-y-1.5">
                 <p className="font-semibold text-slate-900">รายการที่ของหมดหรือใกล้หมด:</p>
                 {items.filter((i) => i.qty <= i.min).length === 0 ? (
-                  <p className="text-slate-500 py-1">ตัวอย่าง: 🔴 [หมดสต็อก] ชีสบอล — เหลือ 0 แพ็ค (ส่งทุก ๆ 3 วัน เวลา 10:00 น.)</p>
+                  <p className="text-slate-500 py-1">ตัวอย่าง: 🔴 [หมดสต็อก] ชีสบอล — เหลือ 0 แพ็ค</p>
                 ) : (
                   items.filter((i) => i.qty <= i.min).map((i) => (
                     <div key={i.id} className="flex justify-between py-1 border-b border-slate-200/60">
