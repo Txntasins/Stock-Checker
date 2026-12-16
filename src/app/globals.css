@@ -2,3 +2,6 @@
 @tailwind components;
 @tailwind utilities;
 
+.font-sans {
+  font-family: var(--font-app), sans-serif;
+}
