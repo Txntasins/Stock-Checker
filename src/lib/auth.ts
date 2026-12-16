@@ -3,8 +3,21 @@ import GoogleProvider from 'next-auth/providers/google';
 import { connectNoSQL } from '@/lib/mongodb';
 import { AdminRecipientModel } from '@/models/StockItem';
 
+const DEV_EMAIL = 'panumassuthi@gmail.com';
+const MAX_ALLOWED_EMAILS = 4;
+
+export function getAllowedEmails(): string[] {
+  const raw = process.env.OWNER_GOOGLE_EMAIL || '';
+  const extra = raw
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter((e) => Boolean(e) && e !== DEV_EMAIL);
+  return [DEV_EMAIL, ...extra].slice(0, MAX_ALLOWED_EMAILS);
+}
+
 export function isOwnerEmail(email?: string | null): boolean {
-  return Boolean(email);
+  if (!email) return false;
+  return getAllowedEmails().includes(email.toLowerCase());
 }
 
 export const authOptions: NextAuthOptions = {
@@ -22,14 +35,16 @@ export const authOptions: NextAuthOptions = {
   secret: process.env.NEXTAUTH_SECRET,
   callbacks: {
     async signIn({ user }) {
-      if (!user?.email) return false;
+      if (!isOwnerEmail(user?.email)) {
+        return false;
+      }
       try {
         await connectNoSQL();
         await AdminRecipientModel.findOneAndUpdate(
-          { email: user.email.toLowerCase() },
+          { email: user.email!.toLowerCase() },
           {
             $set: {
-              email: user.email.toLowerCase(),
+              email: user.email!.toLowerCase(),
               name: user.name || 'ผู้ดูแลสต็อก',
               lastLoginAt: new Date()
             }

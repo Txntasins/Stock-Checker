@@ -36,7 +36,7 @@ export async function sendEmergencyEmail(params: {
   const transporter = getTransporter();
 
   await transporter.sendMail({
-    from: `"MinimalStock แจ้งเตือนด่วน" <${process.env.SMTP_USER}>`,
+    from: `"StockChecker แจ้งเตือนด่วน" <${process.env.SMTP_USER}>`,
     to: recipients.join(', '),
     subject: `[ฉุกเฉิน] ของหมด: ${params.itemName}`,
     html: `
@@ -59,7 +59,7 @@ export async function send3DaySummaryEmail(items: Array<{ name: string; category
 
   const rowsHtml = items
     .map((i) => {
-      const status = i.qty <= 0 ? '🔴 หมดสต็อก' : i.qty <= i.min ? '🟡 ใกล้หมด' : '🟢 ปกติ';
+      const status = i.qty <= 0 ? 'หมดสต็อก' : i.qty <= i.min ? 'ใกล้หมด' : 'ปกติ';
       return `
         <tr>
           <td style="padding: 8px; border-bottom: 1px solid #e2e8f0;">${i.name}</td>
@@ -72,7 +72,7 @@ export async function send3DaySummaryEmail(items: Array<{ name: string; category
     .join('');
 
   await transporter.sendMail({
-    from: `"MinimalStock รายงานสต็อก" <${process.env.SMTP_USER}>`,
+    from: `"StockChecker รายงานสต็อก" <${process.env.SMTP_USER}>`,
     to: recipients.join(', '),
     subject: `[รายงานสต็อกทุก 3 วัน เวลา 10:00 น.] สินค้าต้องสั่งเพิ่ม ${lowItems.length} รายการ`,
     html: `

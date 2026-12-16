@@ -9,7 +9,7 @@ const appFont = Prompt({
 });
 
 export const metadata: Metadata = {
-  title: 'Stock Checker ระบบเช็คสต็อกร้านอาหารและเครื่องดื่ม',
+  title: 'StockChecker',
   description: 'ระบบเช็คสต็อกสินค้าและวัตถุดิบภายในร้าน',
 };
 

@@ -152,13 +152,6 @@ export default function App() {
     } catch (e) {
       // Fallback for isolated preview environment
       try {
-        const saved = localStorage.getItem('nextjs_minimal_stock_prod_v1');
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (parsed.items) setItems(parsed.items);
-          if (parsed.admin) setAdmin(parsed.admin);
-        }
-      } catch (err) {}
     }
   }, []);
 
@@ -170,7 +163,6 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem('nextjs_minimal_stock_prod_v1', JSON.stringify({ items, admin }));
     } catch (e) {}
   }, [items, admin]);
 
@@ -223,25 +215,8 @@ export default function App() {
     triggerToast(`บันทึกสต็อก "${target.name}" คงเหลือ ${validQty} ${target.unit} แล้ว`, 'info');
   };
 
-  // Real Google OAuth Login (with preview fallback)
-  const handleGoogleSignIn = async () => {
-    try {
-      const res = await fetch(apiEndpoint('auth/providers'));
-      if (res.ok) {
-        window.location.href = '/api/auth/signin/google?callbackUrl=' + encodeURIComponent(window.location.href);
-        return;
-      }
-    } catch (e) {}
-
-    // Fallback when previewed inside sandbox without Google OAuth credentials configured yet
-    setAdmin((prev) => ({
-      ...prev,
-      isLoggedIn: true,
-      email: prev.email || 'owner@gmail.com',
-      name: prev.name || 'ผู้ดูแลสต็อก (Admin)',
-      unreadAlerts: 0
-    }));
-    triggerToast('เข้าสู่ระบบด้วย Google Email สำเร็จ', 'success');
+  const handleGoogleSignIn = () => {
+    window.location.href = '/api/auth/signin/google?callbackUrl=' + encodeURIComponent(window.location.href);
   };
 
   const handleGoogleSignOut = async () => {
@@ -427,7 +402,7 @@ export default function App() {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="font-semibold text-slate-900 text-sm sm:text-base tracking-tight">
-                  Stock Checker
+                  StockChecker
                 </h1>
                 <span
                   className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 transition-all ${
@@ -513,41 +488,10 @@ export default function App() {
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-medium text-xs sm:text-sm shadow-sm transition-all shrink-0 self-start sm:self-center"
           >
             <AlertTriangle className="w-4 h-4" />
-            <span>ปุ่มฉุกเฉิน: แจ้งของหมด</span>
+            <span>แจ้งของหมด</span>
           </button>
         </section>
 
-        {/* KPI Cards */}
-        <section className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
-            <p className="text-xs text-slate-500 font-medium">รายการทั้งหมด</p>
-            <div className="mt-1 flex items-baseline justify-between">
-              <span className="text-2xl font-bold text-slate-900">{stats.total}</span>
-              <span className="text-xs text-slate-400">รายการ</span>
-            </div>
-          </div>
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
-            <p className="text-xs text-slate-500 font-medium">พร้อมขาย</p>
-            <div className="mt-1 flex items-baseline justify-between">
-              <span className="text-2xl font-bold text-emerald-600">{stats.normal}</span>
-              <span className="text-xs text-emerald-600/80">รายการ</span>
-            </div>
-          </div>
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
-            <p className="text-xs text-slate-500 font-medium">ใกล้หมด</p>
-            <div className="mt-1 flex items-baseline justify-between">
-              <span className="text-2xl font-bold text-amber-600">{stats.low}</span>
-              <span className="text-xs text-amber-600/80">รายการ</span>
-            </div>
-          </div>
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
-            <p className="text-xs text-slate-500 font-medium">หมดสต็อก (0)</p>
-            <div className="mt-1 flex items-baseline justify-between">
-              <span className="text-2xl font-bold text-rose-600">{stats.out}</span>
-              <span className="text-xs text-rose-600/80">รายการ</span>
-            </div>
-          </div>
-        </section>
 
         {/* ADMIN SECTION */}
         {roleView === 'admin' && (
@@ -662,7 +606,7 @@ export default function App() {
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
-                        ● เชื่อมต่อ Google Email แล้ว
+                        เชื่อมต่อ Google Email แล้ว
                       </span>
                       <button
                         type="button"
@@ -830,7 +774,7 @@ export default function App() {
                           max={9999}
                           value={item.qty}
                           onChange={(e) => handleUpdateQty(item.id, Number(e.target.value))}
-                          className="w-14 text-center font-bold text-sm sm:text-base text-slate-900 bg-transparent focus:outline-none"
+                          className="w-14 text-center font-bold text-sm sm:text-base text-slate-900 bg-transparent focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                         />
                         <button
                           type="button"
@@ -850,7 +794,7 @@ export default function App() {
                         }}
                         className="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-medium transition-all shrink-0"
                       >
-                        🚨 ของหมด!!
+                        แจ้งของหมด
                       </button>
 
                       {roleView === 'admin' && admin.isLoggedIn && (
@@ -882,7 +826,7 @@ export default function App() {
                   <AlertTriangle className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-semibold text-slate-900">แจ้งเตือนฉุกเฉิน: ของหมดกะทันหัน</h3>
+                  <h3 className="text-base font-semibold text-slate-900">แจ้งของหมด</h3>
                   <p className="text-xs text-slate-500">ส่งอีเมลด่วนถึงผู้ดูแลสต็อกทันที</p>
                 </div>
               </div>
@@ -981,11 +925,11 @@ export default function App() {
               <div className="space-y-1.5">
                 <p className="font-semibold text-slate-900">รายการที่ของหมดหรือใกล้หมด:</p>
                 {items.filter((i) => i.qty <= i.min).length === 0 ? (
-                  <p className="text-slate-500 py-1">ตัวอย่าง: 🔴 [หมดสต็อก] ชีสบอล — เหลือ 0 แพ็ค</p>
+                  <p className="text-slate-500 py-1">ตัวอย่าง: [หมดสต็อก] ชีสบอล — เหลือ 0 แพ็ค</p>
                 ) : (
                   items.filter((i) => i.qty <= i.min).map((i) => (
                     <div key={i.id} className="flex justify-between py-1 border-b border-slate-200/60">
-                      <span>{i.qty <= 0 ? '🔴 [หมดสต็อก]' : '🟡 [ใกล้หมด]'} {i.name}</span>
+                      <span>{i.qty <= 0 ? '[หมดสต็อก]' : '[ใกล้หมด]'} {i.name}</span>
                       <span className="font-semibold">เหลือ {i.qty} {i.unit} (ขั้นต่ำ {i.min})</span>
                     </div>
                   ))
