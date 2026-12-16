@@ -39,8 +39,6 @@ interface AdminSession {
   unreadAlerts: number;
 }
 
-const INITIAL_ITEMS: StockItem[] = [];
-
 function apiEndpoint(segment: string): string {
   return ['', 'api', segment].join('/');
 }
@@ -58,7 +56,7 @@ function getNowTimeLabel(): string {
 
 export default function App() {
   const [roleView, setRoleView] = useState<'staff' | 'admin'>('staff');
-  const [items, setItems] = useState<StockItem[]>(INITIAL_ITEMS);
+  const [items, setItems] = useState<StockItem[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [admin, setAdmin] = useState<AdminSession>({
     isLoggedIn: false,
@@ -69,20 +67,17 @@ export default function App() {
     unreadAlerts: 0
   });
 
-  // Staff & Filter States
   const [staffName, setStaffName] = useState('พนักงานหน้าร้าน');
   const [activeFilter, setActiveFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [syncPulse, setSyncPulse] = useState(false);
 
-  // Admin Form States
   const [newItemName, setNewItemName] = useState('');
   const [newItemCategory, setNewItemCategory] = useState('เครื่องดื่ม');
   const [newItemQty, setNewItemQty] = useState(10);
   const [newItemUnit, setNewItemUnit] = useState('');
   const [newItemMin, setNewItemMin] = useState(3);
 
-  // Modal & Toast States
   const [emergencyModalOpen, setEmergencyModalOpen] = useState(false);
   const [selectedEmergencyId, setSelectedEmergencyId] = useState('');
   const [emergencyNote, setEmergencyNote] = useState('');
@@ -103,7 +98,6 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [toast]);
 
-  // Fetch live stock & session from Next.js API Routes (with Canvas fallback)
   const fetchStockAndSession = useCallback(async () => {
     try {
       const [stockRes, sessionRes] = await Promise.all([
@@ -150,8 +144,7 @@ export default function App() {
         }
       }
     } catch (e) {
-      // Fallback for isolated preview environment
-      try {
+      // Ignore transient network error
     }
   }, []);
 
@@ -161,21 +154,6 @@ export default function App() {
     return () => clearInterval(interval);
   }, [fetchStockAndSession]);
 
-  useEffect(() => {
-    try {
-    } catch (e) {}
-  }, [items, admin]);
-
-  // KPI Summary
-  const stats = useMemo(() => {
-    const total = items.length;
-    const out = items.filter((i) => i.qty <= 0).length;
-    const low = items.filter((i) => i.qty > 0 && i.qty <= i.min).length;
-    const normal = items.filter((i) => i.qty > i.min).length;
-    return { total, out, low, normal };
-  }, [items]);
-
-  // Filtered Inventory
   const filteredItems = useMemo(() => {
     return items.filter((item) => {
       const q = searchQuery.toLowerCase();
@@ -187,7 +165,6 @@ export default function App() {
     });
   }, [items, activeFilter, searchQuery]);
 
-  // Update Stock Quantity (Staff or Admin)
   const handleUpdateQty = async (id: string, nextQty: number) => {
     const validQty = Math.max(0, Math.min(9999, Math.floor(Number(nextQty) || 0)));
     const target = items.find((i) => i.id === id);
@@ -205,14 +182,20 @@ export default function App() {
     );
 
     try {
-      await fetch(apiEndpoint('stock'), {
+      const res = await fetch(apiEndpoint('stock'), {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id, qty: validQty, staffName: actor })
       });
-    } catch (e) {}
-
-    triggerToast(`บันทึกสต็อก "${target.name}" คงเหลือ ${validQty} ${target.unit} แล้ว`, 'info');
+      if (!res.ok) {
+        triggerToast('ไม่สามารถบันทึกสต็อกลงฐานข้อมูลได้', 'emergency');
+        fetchStockAndSession();
+        return;
+      }
+      triggerToast(`บันทึกสต็อก "${target.name}" คงเหลือ ${validQty} ${target.unit} แล้ว`, 'info');
+    } catch (e) {
+      triggerToast('เกิดข้อผิดพลาดในการเชื่อมต่อฐานข้อมูล', 'emergency');
+    }
   };
 
   const handleGoogleSignIn = () => {
@@ -220,15 +203,12 @@ export default function App() {
   };
 
   const handleGoogleSignOut = async () => {
-    try {
-      localStorage.removeItem('nextjs_minimal_stock_prod_v1');
-    } catch (e) {}
     setAdmin((prev) => ({ ...prev, isLoggedIn: false, email: '', name: '' }));
     try {
-      const csrfRes = await fetch('/api/auth/csrf');
+      const csrfRes = await fetch(apiEndpoint('auth/csrf'));
       if (csrfRes.ok) {
         const { csrfToken } = await csrfRes.json();
-        await fetch('/api/auth/signout', {
+        await fetch(apiEndpoint('auth/signout'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams({ csrfToken, json: 'true' })
@@ -238,7 +218,6 @@ export default function App() {
     triggerToast('ออกจากระบบเรียบร้อยแล้ว', 'info');
   };
 
-  // Add New Item (Admin Only)
   const handleAddItem = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!admin.isLoggedIn) return;
@@ -248,7 +227,6 @@ export default function App() {
 
     const validQty = Math.max(0, Math.min(9999, Number(newItemQty) || 0));
     const validMin = Math.max(1, Math.min(999, Number(newItemMin) || 1));
-    const nowLabel = getNowTimeLabel();
 
     setIsLoading(true);
     try {
@@ -263,64 +241,45 @@ export default function App() {
           unit: cleanUnit
         })
       });
-      if (res.ok) {
-        const data = await res.json();
-        const saved = data.item;
-        setItems((prev) => [
-          {
-            id: String(saved._id || saved.id || 'itm-' + Date.now()),
-            name: saved.name,
-            category: saved.category,
-            qty: saved.qty,
-            min: saved.min,
-            unit: saved.unit,
-            updatedAt: nowLabel,
-            updatedBy: admin.name
-          },
-          ...prev
-        ]);
-      } else {
-        throw new Error('Fallback local create');
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        triggerToast(err.error || 'เพิ่มรายการไม่สำเร็จ กรุณาล็อกอินใหม่', 'emergency');
+        return;
       }
+      setNewItemName('');
+      setNewItemUnit('');
+      await fetchStockAndSession();
+      triggerToast(`เพิ่ม "${cleanName}" เข้าสต็อกเรียบร้อยแล้ว`, 'success');
     } catch (err) {
-      const created: StockItem = {
-        id: 'itm-' + Date.now(),
-        name: cleanName,
-        category: newItemCategory,
-        qty: validQty,
-        min: validMin,
-        unit: cleanUnit,
-        updatedAt: nowLabel,
-        updatedBy: admin.name || 'ผู้ดูแลสต็อก'
-      };
-      setItems((prev) => [created, ...prev]);
+      triggerToast('เกิดข้อผิดพลาดในการเชื่อมต่อฐานข้อมูล', 'emergency');
     } finally {
       setIsLoading(false);
     }
-
-    setNewItemName('');
-    triggerToast(`เพิ่ม "${cleanName}" เข้าสต็อกเรียบร้อยแล้ว`, 'success');
   };
 
-  // Delete Item (Admin Only)
   const handleDeleteItem = async (id: string) => {
     if (roleView !== 'admin' || !admin.isLoggedIn) return;
     const target = items.find((i) => i.id === id);
     if (!target) return;
 
-    setItems((prev) => prev.filter((i) => i.id !== id));
     try {
-      await fetch(apiEndpoint('stock?id=' + encodeURIComponent(id)), { method: 'DELETE' });
-    } catch (e) {}
-    triggerToast(`ลบรายการ "${target.name}" แล้ว`, 'info');
+      const res = await fetch(apiEndpoint('stock?id=' + encodeURIComponent(id)), { method: 'DELETE' });
+      if (!res.ok) {
+        triggerToast('ลบรายการไม่สำเร็จ', 'emergency');
+        return;
+      }
+      setItems((prev) => prev.filter((i) => i.id !== id));
+      triggerToast(`ลบรายการ "${target.name}" แล้ว`, 'info');
+    } catch (e) {
+      triggerToast('เกิดข้อผิดพลาดในการเชื่อมต่อฐานข้อมูล', 'emergency');
+    }
   };
 
-  // Emergency Out-of-Stock Alert (Sends real email via /api/emergency)
   const handleSendEmergency = async (e: React.FormEvent) => {
     e.preventDefault();
     const nowMs = Date.now();
     if (nowMs - lastEmergencyTs < 2500) {
-      triggerToast('กรุณารอสักครู่ก่อนกดแจ้งฉุกเฉินซ้ำ', 'emergency');
+      triggerToast('กรุณารอสักครู่ก่อนกดแจ้งเตือนซ้ำ', 'emergency');
       return;
     }
     setLastEmergencyTs(nowMs);
@@ -330,22 +289,6 @@ export default function App() {
 
     const actor = sanitizeInput(staffName) || 'พนักงานหน้าร้าน';
     const cleanNote = sanitizeInput(emergencyNote);
-    const nowLabel = getNowTimeLabel();
-
-    if (emergencySetZero) {
-      setItems((prev) =>
-        prev.map((i) =>
-          i.id === target.id
-            ? { ...i, qty: 0, updatedAt: nowLabel, updatedBy: `${actor} (แจ้งของหมด)` }
-            : i
-        )
-      );
-    }
-
-    setAdmin((prev) => ({
-      ...prev,
-      unreadAlerts: roleView === 'admin' && prev.isLoggedIn ? 0 : prev.unreadAlerts + 1
-    }));
 
     setEmergencyModalOpen(false);
     setEmergencyNote('');
@@ -363,36 +306,33 @@ export default function App() {
         })
       });
       if (res.ok) {
-        triggerToast(`ส่งอีเมลแจ้งเตือนของหมด "${target.name}" ไปยังผู้ดูแลสต็อกแล้ว!`, 'emergency');
+        await fetchStockAndSession();
+        triggerToast(`ส่งอีเมลแจ้งของหมด "${target.name}" ไปยังผู้ดูแลสต็อกแล้ว`, 'emergency');
         return;
       }
-    } catch (err) {}
-
-    triggerToast(`แจ้งเตือนของหมด "${target.name}" ไปยังผู้ดูแลสต็อกทันทีแล้ว!`, 'emergency');
+      triggerToast('ส่งอีเมลแจ้งเตือนไม่สำเร็จ กรุณาตรวจสอบการตั้งค่าอีเมล', 'emergency');
+    } catch (err) {
+      triggerToast('เกิดข้อผิดพลาดในการส่งอีเมลแจ้งเตือน', 'emergency');
+    }
   };
 
-  // Trigger 3-Day Email Report Immediately
   const handleSend3DayReportNow = async () => {
     const nowLabel = getNowTimeLabel();
-    setAdmin((prev) => ({
-      ...prev,
-      lastReportSent: nowLabel
-    }));
-
     try {
       const res = await fetch(apiEndpoint('cron/report'), { method: 'POST' });
       if (res.ok) {
-        triggerToast(`ส่งอีเมลสรุปรายงานสต็อกเข้า ${admin.email || 'อีเมลผู้ดูแลสต็อก'} เรียบร้อยแล้ว`, 'success');
+        setAdmin((prev) => ({ ...prev, lastReportSent: nowLabel }));
+        triggerToast(`ส่งอีเมลสรุปรายงานสต็อกเข้า ${admin.email} เรียบร้อยแล้ว`, 'success');
         return;
       }
-    } catch (e) {}
-
-    triggerToast(`ส่งรายงานสรุปสต็อกเข้า ${admin.email || 'อีเมลผู้ดูแลสต็อก'} เรียบร้อยแล้ว`, 'success');
+      triggerToast('ส่งรายงานไม่สำเร็จ กรุณาตรวจสอบการตั้งค่า SMTP', 'emergency');
+    } catch (e) {
+      triggerToast('เกิดข้อผิดพลาดในการเชื่อมต่อระบบส่งอีเมล', 'emergency');
+    }
   };
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans">
-      {/* Top Navbar */}
       <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -414,12 +354,11 @@ export default function App() {
                 </span>
               </div>
               <p className="text-xs text-slate-500 hidden sm:block">
-                ระบบเช็คสต็อกสินค้าและว อื่น ๆ ภายในร้าน
+                ระบบเช็คสต็อกสินค้าและวัตถุดิบภายในร้าน
               </p>
             </div>
           </div>
 
-          {/* Role Switcher (Only Staff & Admin) */}
           <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
             <button
               type="button"
@@ -444,7 +383,7 @@ export default function App() {
               }`}
             >
               <UserCheck className="w-3.5 h-3.5" />
-              <span>ผู้ดูแลสต็อก</span>
+              <span>ผู้ดูแลสต็อก (Admin)</span>
               {admin.unreadAlerts > 0 && (
                 <span className="-top-1 -right-1 px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[10px] font-bold">
                   {admin.unreadAlerts}
@@ -455,9 +394,7 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Content */}
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
-        {/* Clean Role Header & Emergency Button */}
         <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
           <div className="space-y-1">
             <span
@@ -465,7 +402,7 @@ export default function App() {
                 roleView === 'admin' ? 'bg-emerald-700' : 'bg-slate-900'
               }`}
             >
-              {roleView === 'staff' ? 'สำหรับพนักงานหน้าร้าน' : 'สำหรับผู้ดูแลสต็อก'}
+              {roleView === 'staff' ? 'สำหรับพนักงานหน้าร้าน' : 'สำหรับผู้ดูแลสต็อก (Admin)'}
             </span>
             <h2 className="text-base sm:text-lg font-semibold text-slate-900">
               {roleView === 'staff'
@@ -474,7 +411,7 @@ export default function App() {
             </h2>
             <p className="text-xs sm:text-sm text-slate-500">
               {roleView === 'staff'
-                ? 'กด + หรือ − เพื่อปรับจำนวนของที่มีอยู่ได้ทันที หากของหมดกะทันหันสามารถกดปุ่มฉุกเฉินเพื่อแจ้งผู้แลดูสต็อกได้ทันที'
+                ? 'กด + หรือ - เพื่อปรับจำนวนของที่มีอยู่ได้ทันที หากของหมดสามารถกดแจ้งของหมดได้ทันที'
                 : 'เพิ่มเมนูหรือรายการวัตถุดิบใหม่เข้าสต็อก และรับรายงานสรุปสต็อกทาง Google Email ทุก ๆ 3 วัน'}
             </p>
           </div>
@@ -492,8 +429,6 @@ export default function App() {
           </button>
         </section>
 
-
-        {/* ADMIN SECTION */}
         {roleView === 'admin' && (
           <section className="space-y-6">
             {!admin.isLoggedIn ? (
@@ -504,7 +439,7 @@ export default function App() {
                 <div className="space-y-1.5">
                   <h3 className="text-lg font-semibold text-slate-900">เข้าสู่ระบบผู้ดูแลสต็อก</h3>
                   <p className="text-xs sm:text-sm text-slate-500">
-                    เข้าสู่ระบบด้วยบัญชี Google ของผู้ดูแลสต็อกเพื่อเพิ่มรายการสินค้าใหม่ และรับแจ้งเตือนรายงานสต็อกทุก ๆ 3 วัน
+                    เข้าสู่ระบบด้วยบัญชี Google ที่ได้รับอนุญาตเพื่อเพิ่มรายการสินค้าใหม่ และรับแจ้งเตือนรายงานสต็อกทุก ๆ 3 วัน
                   </p>
                 </div>
                 <button
@@ -518,7 +453,6 @@ export default function App() {
               </div>
             ) : (
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                {/* Add Menu / Product Card */}
                 <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
                   <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                     <div>
@@ -536,7 +470,7 @@ export default function App() {
                         maxLength={60}
                         value={newItemName}
                         onChange={(e) => setNewItemName(e.target.value)}
-                        placeholder="ตัวอย่าง: Coke Singha Leo Ice"
+                        placeholder="ตัวอย่าง: เมล็ดกาแฟคั่วกลาง, นมโอ๊ต, ครัวซองต์"
                         className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
                       />
                     </div>
@@ -549,6 +483,7 @@ export default function App() {
                       >
                         <option value="เครื่องดื่ม">เครื่องดื่ม</option>
                         <option value="อาหารทานเล่น">อาหารทานเล่น</option>
+                        <option value="ของสด / นม">ของสด / นม</option>
                         <option value="อื่น ๆ">อื่น ๆ</option>
                       </select>
                     </div>
@@ -601,11 +536,11 @@ export default function App() {
                   </form>
                 </div>
 
-                {/* 3-Day Email Notification Status Card */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between space-y-4">
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
+                        <span className="w-2 h-2 rounded-full bg-emerald-500" />
                         เชื่อมต่อ Google Email แล้ว
                       </span>
                       <button
@@ -660,7 +595,6 @@ export default function App() {
           </section>
         )}
 
-        {/* INVENTORY LIST SECTION */}
         <section className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="p-4 sm:p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2 flex-wrap">
@@ -720,7 +654,12 @@ export default function App() {
 
           <div className="divide-y divide-slate-100">
             {filteredItems.length === 0 ? (
-              <div className="p-10 text-center space-y-1"><p className="text-sm font-medium text-slate-600">ยังไม่มีรายการสินค้าในสต็อก</p><p className="text-xs text-slate-400">ผู้ดูแลสต็อกสามารถเข้าสู่ระบบที่แท็บ "ผู้ดูแลสต็อก" เพื่อเพิ่มเมนูหรือรายการสินค้าใหม่ได้เลย</p></div>
+              <div className="p-10 text-center space-y-1">
+                <p className="text-sm font-medium text-slate-600">ยังไม่มีรายการสินค้าในสต็อก</p>
+                <p className="text-xs text-slate-400">
+                  ผู้ดูแลสต็อกสามารถเข้าสู่ระบบที่แท็บ &quot;ผู้ดูแลสต็อก (Admin)&quot; เพื่อเพิ่มเมนูหรือรายการสินค้าใหม่ได้เลย
+                </p>
+              </div>
             ) : (
               filteredItems.map((item) => {
                 const isOut = item.qty <= 0;
@@ -792,9 +731,10 @@ export default function App() {
                           setSelectedEmergencyId(item.id);
                           setEmergencyModalOpen(true);
                         }}
-                        className="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-medium transition-all shrink-0"
+                        className="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-medium transition-all shrink-0 inline-flex items-center gap-1"
                       >
-                        แจ้งของหมด
+                        <AlertTriangle className="w-3.5 h-3.5" />
+                        <span>แจ้งของหมด</span>
                       </button>
 
                       {roleView === 'admin' && admin.isLoggedIn && (
@@ -816,7 +756,6 @@ export default function App() {
         </section>
       </main>
 
-      {/* Emergency Modal */}
       {emergencyModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-xl border border-slate-200 space-y-4">
@@ -842,7 +781,7 @@ export default function App() {
             <form onSubmit={handleSendEmergency} className="space-y-3">
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  เลือกรายการสินค้าที่หมดกะทันหัน / สั่งไม่ทัน *
+                  เลือกรายการสินค้าที่หมด / สั่งไม่ทัน *
                 </label>
                 <select
                   value={selectedEmergencyId}
@@ -861,13 +800,13 @@ export default function App() {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">หมายเหตุเพิ่มเติมถึงผู้ดูแลสต็อก</label>
+                <label className="block text-xs font-medium text-slate-700 mb-1">หมายเหตุเพิ่มเติม</label>
                 <textarea
                   rows={2}
                   maxLength={150}
                   value={emergencyNote}
                   onChange={(e) => setEmergencyNote(e.target.value)}
-                  placeholder="เช่น ลูกค้าเหมาออเดอร์ใหญ่ ของหมดเกลี้ยง ต้องใช้พรุ่งนี้ด่วน"
+                  placeholder="เช่น ลูกค้าเหมาออเดอร์ใหญ่ ของหมดเกลี้ยง ต้องใช้พรุ่งนี้เช้าด่วน"
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-rose-600"
                 />
               </div>
@@ -900,7 +839,6 @@ export default function App() {
         </div>
       )}
 
-      {/* Email Report Preview Modal */}
       {emailPreviewOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-xl border border-slate-200 space-y-4">
@@ -920,12 +858,12 @@ export default function App() {
             <div className="space-y-3 text-xs bg-slate-50 p-4 rounded-xl border border-slate-200">
               <div className="space-y-1 border-b border-slate-200 pb-2">
                 <p><strong>ถึง:</strong> {admin.email || 'อีเมลผู้ดูแลสต็อกที่ตั้งค่าในระบบ'}</p>
-                <p><strong>หัวข้อ:</strong>สรุปยอดคงเหลือและรายการที่ต้องสั่งซื้อเพิ่ม</p>
+                <p><strong>หัวข้อ:</strong> [รายงานสต็อกทุก 3 วัน] สรุปยอดคงเหลือและรายการที่ต้องสั่งซื้อเพิ่ม</p>
               </div>
               <div className="space-y-1.5">
                 <p className="font-semibold text-slate-900">รายการที่ของหมดหรือใกล้หมด:</p>
                 {items.filter((i) => i.qty <= i.min).length === 0 ? (
-                  <p className="text-slate-500 py-1">ตัวอย่าง: [หมดสต็อก] ชีสบอล — เหลือ 0 แพ็ค</p>
+                  <p className="text-slate-500 py-1">ตัวอย่าง: [หมดสต็อก] นมโอ๊ต — เหลือ 0 กล่อง (ส่งทุก ๆ 3 วัน เวลา 10:00 น.)</p>
                 ) : (
                   items.filter((i) => i.qty <= i.min).map((i) => (
                     <div key={i.id} className="flex justify-between py-1 border-b border-slate-200/60">
@@ -949,7 +887,6 @@ export default function App() {
         </div>
       )}
 
-      {/* Toast Notification */}
       {toast && (
         <div className="fixed bottom-4 right-4 z-50 max-w-sm w-full px-4 sm:px-0">
           <div
