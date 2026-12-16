@@ -30,6 +30,18 @@ interface StockItem {
   updatedBy: string;
 }
 
+interface ApiStockDoc {
+  _id?: string;
+  id?: string;
+  name?: string;
+  category?: string;
+  qty?: number | string;
+  min?: number | string;
+  unit?: string;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
 interface AdminSession {
   isLoggedIn: boolean;
   email: string;
@@ -67,17 +79,20 @@ export default function App() {
     unreadAlerts: 0
   });
 
+  // Staff & Filter States
   const [staffName, setStaffName] = useState('พนักงานหน้าร้าน');
   const [activeFilter, setActiveFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [syncPulse, setSyncPulse] = useState(false);
 
+  // Admin Form States
   const [newItemName, setNewItemName] = useState('');
   const [newItemCategory, setNewItemCategory] = useState('เครื่องดื่ม');
   const [newItemQty, setNewItemQty] = useState(10);
   const [newItemUnit, setNewItemUnit] = useState('');
   const [newItemMin, setNewItemMin] = useState(3);
 
+  // Modal & Toast States
   const [emergencyModalOpen, setEmergencyModalOpen] = useState(false);
   const [selectedEmergencyId, setSelectedEmergencyId] = useState('');
   const [emergencyNote, setEmergencyNote] = useState('');
@@ -98,6 +113,7 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [toast]);
 
+  // Fetch live stock & NextAuth session directly from server (MongoDB is single source of truth)
   const fetchStockAndSession = useCallback(async () => {
     try {
       const [stockRes, sessionRes] = await Promise.all([
@@ -109,13 +125,13 @@ export default function App() {
         const data = await stockRes.json();
         if (Array.isArray(data.items)) {
           setItems(
-            data.items.map((doc: any) => ({
-              id: String(doc._id || doc.id),
-              name: doc.name,
-              category: doc.category,
-              qty: Number(doc.qty),
-              min: Number(doc.min),
-              unit: doc.unit,
+            data.items.map((doc: ApiStockDoc) => ({
+              id: String(doc._id || doc.id || ''),
+              name: doc.name || '',
+              category: doc.category || 'อื่น ๆ',
+              qty: Number(doc.qty || 0),
+              min: Number(doc.min || 1),
+              unit: doc.unit || 'ชิ้น',
               updatedAt: doc.updatedAt
                 ? new Date(doc.updatedAt).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) + ' น.'
                 : 'ล่าสุด',
@@ -143,8 +159,8 @@ export default function App() {
           }));
         }
       }
-    } catch (e) {
-      // Ignore transient network error
+    } catch {
+      // Network error
     }
   }, []);
 
@@ -154,6 +170,7 @@ export default function App() {
     return () => clearInterval(interval);
   }, [fetchStockAndSession]);
 
+  // Filtered Inventory
   const filteredItems = useMemo(() => {
     return items.filter((item) => {
       const q = searchQuery.toLowerCase();
@@ -165,6 +182,7 @@ export default function App() {
     });
   }, [items, activeFilter, searchQuery]);
 
+  // Update Stock Quantity directly in MongoDB
   const handleUpdateQty = async (id: string, nextQty: number) => {
     const validQty = Math.max(0, Math.min(9999, Math.floor(Number(nextQty) || 0)));
     const target = items.find((i) => i.id === id);
@@ -193,11 +211,12 @@ export default function App() {
         return;
       }
       triggerToast(`บันทึกสต็อก "${target.name}" คงเหลือ ${validQty} ${target.unit} แล้ว`, 'info');
-    } catch (e) {
+    } catch {
       triggerToast('เกิดข้อผิดพลาดในการเชื่อมต่อฐานข้อมูล', 'emergency');
     }
   };
 
+  // Real Google OAuth Login (No fake owner@gmail.com fallback)
   const handleGoogleSignIn = () => {
     window.location.href = '/api/auth/signin/google?callbackUrl=' + encodeURIComponent(window.location.href);
   };
@@ -214,10 +233,11 @@ export default function App() {
           body: new URLSearchParams({ csrfToken, json: 'true' })
         });
       }
-    } catch (e) {}
+    } catch {}
     triggerToast('ออกจากระบบเรียบร้อยแล้ว', 'info');
   };
 
+  // Add New Item (Admin Only -> MongoDB)
   const handleAddItem = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!admin.isLoggedIn) return;
@@ -250,13 +270,14 @@ export default function App() {
       setNewItemUnit('');
       await fetchStockAndSession();
       triggerToast(`เพิ่ม "${cleanName}" เข้าสต็อกเรียบร้อยแล้ว`, 'success');
-    } catch (err) {
+    } catch {
       triggerToast('เกิดข้อผิดพลาดในการเชื่อมต่อฐานข้อมูล', 'emergency');
     } finally {
       setIsLoading(false);
     }
   };
 
+  // Delete Item (Admin Only)
   const handleDeleteItem = async (id: string) => {
     if (roleView !== 'admin' || !admin.isLoggedIn) return;
     const target = items.find((i) => i.id === id);
@@ -270,11 +291,12 @@ export default function App() {
       }
       setItems((prev) => prev.filter((i) => i.id !== id));
       triggerToast(`ลบรายการ "${target.name}" แล้ว`, 'info');
-    } catch (e) {
+    } catch {
       triggerToast('เกิดข้อผิดพลาดในการเชื่อมต่อฐานข้อมูล', 'emergency');
     }
   };
 
+  // Out-of-Stock Alert (Sends real email via /api/emergency)
   const handleSendEmergency = async (e: React.FormEvent) => {
     e.preventDefault();
     const nowMs = Date.now();
@@ -311,11 +333,12 @@ export default function App() {
         return;
       }
       triggerToast('ส่งอีเมลแจ้งเตือนไม่สำเร็จ กรุณาตรวจสอบการตั้งค่าอีเมล', 'emergency');
-    } catch (err) {
+    } catch {
       triggerToast('เกิดข้อผิดพลาดในการส่งอีเมลแจ้งเตือน', 'emergency');
     }
   };
 
+  // Trigger 3-Day Email Report Immediately
   const handleSend3DayReportNow = async () => {
     const nowLabel = getNowTimeLabel();
     try {
@@ -326,13 +349,14 @@ export default function App() {
         return;
       }
       triggerToast('ส่งรายงานไม่สำเร็จ กรุณาตรวจสอบการตั้งค่า SMTP', 'emergency');
-    } catch (e) {
+    } catch {
       triggerToast('เกิดข้อผิดพลาดในการเชื่อมต่อระบบส่งอีเมล', 'emergency');
     }
   };
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans">
+      {/* Top Navbar */}
       <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -359,6 +383,7 @@ export default function App() {
             </div>
           </div>
 
+          {/* Role Switcher */}
           <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
             <button
               type="button"
@@ -385,7 +410,7 @@ export default function App() {
               <UserCheck className="w-3.5 h-3.5" />
               <span>ผู้ดูแลสต็อก (Admin)</span>
               {admin.unreadAlerts > 0 && (
-                <span className="-top-1 -right-1 px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[10px] font-bold">
+                <span className="-top-1 -right-1 px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-bold">
                   {admin.unreadAlerts}
                 </span>
               )}
@@ -394,7 +419,9 @@ export default function App() {
         </div>
       </header>
 
+      {/* Main Content */}
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+        {/* Clean Role Header & Out-of-Stock Button */}
         <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
           <div className="space-y-1">
             <span
@@ -429,6 +456,7 @@ export default function App() {
           </button>
         </section>
 
+        {/* ADMIN SECTION */}
         {roleView === 'admin' && (
           <section className="space-y-6">
             {!admin.isLoggedIn ? (
@@ -453,6 +481,7 @@ export default function App() {
               </div>
             ) : (
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                {/* Add Menu / Product Card */}
                 <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
                   <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                     <div>
@@ -536,6 +565,7 @@ export default function App() {
                   </form>
                 </div>
 
+                {/* 3-Day Email Notification Status Card */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between space-y-4">
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
@@ -595,6 +625,7 @@ export default function App() {
           </section>
         )}
 
+        {/* INVENTORY LIST SECTION */}
         <section className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="p-4 sm:p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2 flex-wrap">
@@ -703,7 +734,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => handleUpdateQty(item.id, item.qty - 1)}
-                          className="w-8 h-8 rounded-lg bg-white hover:bg-slate-50 active:bg-slate-200 text-slate-800 font-bold flex items-center justify-center shadow-2xs"
+                          className="w-8 h-8 rounded-lg bg-white hover:bg-slate-50 active:bg-slate-200 text-slate-800 font-bold flex items-center justify-center shadow-sm"
                         >
                           <Minus className="w-3.5 h-3.5" />
                         </button>
@@ -718,7 +749,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => handleUpdateQty(item.id, item.qty + 1)}
-                          className="w-8 h-8 rounded-lg bg-white hover:bg-slate-50 active:bg-slate-200 text-slate-800 font-bold flex items-center justify-center shadow-2xs"
+                          className="w-8 h-8 rounded-lg bg-white hover:bg-slate-50 active:bg-slate-200 text-slate-800 font-bold flex items-center justify-center shadow-sm"
                         >
                           <Plus className="w-3.5 h-3.5" />
                         </button>
@@ -756,6 +787,7 @@ export default function App() {
         </section>
       </main>
 
+      {/* Out-of-Stock Alert Modal */}
       {emergencyModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-xl border border-slate-200 space-y-4">
@@ -839,6 +871,7 @@ export default function App() {
         </div>
       )}
 
+      {/* Email Report Preview Modal */}
       {emailPreviewOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-xl border border-slate-200 space-y-4">
@@ -887,6 +920,7 @@ export default function App() {
         </div>
       )}
 
+      {/* Toast Notification */}
       {toast && (
         <div className="fixed bottom-4 right-4 z-50 max-w-sm w-full px-4 sm:px-0">
           <div
