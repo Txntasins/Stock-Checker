@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { connectNoSQL } from '@/lib/mongodb';
+import { requireStaff } from '@/lib/staffAuth';
 import { StockItemModel } from '@/models/StockItem';
 import { checkEmergencyRateLimit, sanitizeString } from '@/lib/security';
 import { sendEmergencyEmail } from '@/lib/mailer';
 
 export async function POST(req: NextRequest) {
   try {
+    const denied = await requireStaff(req);
+    if (denied) return denied;
+
     const ip = req.headers.get('x-forwarded-for') || 'local';
     if (!checkEmergencyRateLimit(ip)) {
       return NextResponse.json({ error: 'กรุณารอสักครู่ก่อนส่งแจ้งเตือนซ้ำ' }, { status: 429 });

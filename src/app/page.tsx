@@ -85,6 +85,10 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [syncPulse, setSyncPulse] = useState(false);
 
+  // Staff PIN (เก็บไว้เฉพาะแท็บนี้ ปิดแท็บแล้วต้องใส่ใหม่)
+  const [pinModalOpen, setPinModalOpen] = useState(false);
+  const [pinInput, setPinInput] = useState('');
+
   // Admin Form States
   const [newItemName, setNewItemName] = useState('');
   const [newItemCategory, setNewItemCategory] = useState('เครื่องดื่ม');
@@ -112,6 +116,33 @@ export default function App() {
     const timer = setTimeout(() => setToast(null), 3200);
     return () => clearTimeout(timer);
   }, [toast]);
+
+  const staffHeaders = (): Record<string, string> => {
+    let pin = '';
+    try {
+      pin = sessionStorage.getItem('staffPin') || '';
+    } catch {}
+    return { 'Content-Type': 'application/json', 'x-staff-pin': pin };
+  };
+
+  // แสดงข้อความเมื่อ server ปฏิเสธเรื่อง PIN คืน true ถ้าจัดการแล้ว
+  const handlePinError = async (res: Response) => {
+    if (![401, 429, 503].includes(res.status)) return false;
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) setPinModalOpen(true);
+    triggerToast(data.error || 'ไม่มีสิทธิ์ทำรายการ', 'emergency');
+    return true;
+  };
+
+  const handleSavePin = (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      sessionStorage.setItem('staffPin', pinInput);
+    } catch {}
+    setPinInput('');
+    setPinModalOpen(false);
+    triggerToast('บันทึก PIN แล้ว กรุณาทำรายการอีกครั้ง', 'info');
+  };
 
   // Fetch live stock & NextAuth session directly from server (MongoDB is single source of truth)
   const fetchStockAndSession = useCallback(async () => {
@@ -202,11 +233,11 @@ export default function App() {
     try {
       const res = await fetch(apiEndpoint('stock'), {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: staffHeaders(),
         body: JSON.stringify({ id, qty: validQty, staffName: actor })
       });
       if (!res.ok) {
-        triggerToast('ไม่สามารถบันทึกสต็อกลงฐานข้อมูลได้', 'emergency');
+        if (!(await handlePinError(res))) triggerToast('ไม่สามารถบันทึกสต็อกลงฐานข้อมูลได้', 'emergency');
         fetchStockAndSession();
         return;
       }
@@ -318,7 +349,7 @@ export default function App() {
     try {
       const res = await fetch(apiEndpoint('emergency'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: staffHeaders(),
         body: JSON.stringify({
           itemId: target.id,
           itemName: target.name,
@@ -332,6 +363,7 @@ export default function App() {
         triggerToast(`ส่งอีเมลแจ้งของหมด "${target.name}" ไปยังผู้ดูแลสต็อกแล้ว`, 'emergency');
         return;
       }
+      if (await handlePinError(res)) return;
       triggerToast('ส่งอีเมลแจ้งเตือนไม่สำเร็จ กรุณาตรวจสอบการตั้งค่าอีเมล', 'emergency');
     } catch {
       triggerToast('เกิดข้อผิดพลาดในการส่งอีเมลแจ้งเตือน', 'emergency');
@@ -934,6 +966,32 @@ export default function App() {
           >
             <span>{toast.text}</span>
           </div>
+        </div>
+      )}
+      {pinModalOpen && (
+        <div className="fixed inset-0 z-[60] bg-slate-900/50 flex items-center justify-center p-4">
+          <form onSubmit={handleSavePin} className="bg-white rounded-2xl p-5 w-full max-w-xs space-y-3 shadow-xl">
+            <h3 className="text-base font-semibold text-slate-900">ใส่ PIN พนักงาน</h3>
+            <input
+              type="password"
+              inputMode="numeric"
+              autoFocus
+              required
+              minLength={6}
+              maxLength={12}
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value.replace(/[^0-9]/g, ''))}
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
+            />
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setPinModalOpen(false)} className="px-3 py-2 text-xs text-slate-500">
+                ยกเลิก
+              </button>
+              <button type="submit" className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-medium">
+                ตกลง
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

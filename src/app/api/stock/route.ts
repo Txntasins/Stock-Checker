@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { connectNoSQL } from '@/lib/mongodb';
+import { requireStaff } from '@/lib/staffAuth';
 import { StockItemModel } from '@/models/StockItem';
 import { AdminCreateItemSchema, StaffUpdateStockSchema, sanitizeString } from '@/lib/security';
 
@@ -42,6 +43,9 @@ export async function POST(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
+    const denied = await requireStaff(req);
+    if (denied) return denied;
+
     const body = await req.json();
     const parsed = StaffUpdateStockSchema.safeParse(body);
     if (!parsed.success) {
